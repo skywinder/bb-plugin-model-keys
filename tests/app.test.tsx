@@ -411,3 +411,12 @@ it("cancels an in-flight preset lookup on Escape before the BB selection changes
   expect(log.selections).toEqual([]);
   expect(log.submits).toEqual([]);
 });
+
+it("only offers to save a search match when a model is selected", async () => {
+  const { view, input } = await mount();
+  fireEvent.change(input, { target: { value: "m2" } });
+  expect(view.getByText("Open Presets to save this match")).toBeTruthy();
+  fireEvent.change(input, { target: { value: "not-a-model" } });
+  expect(view.getByText("No matching models")).toBeTruthy();
+  expect(view.queryByText("Open Presets to save this match")).toBeNull();
+});

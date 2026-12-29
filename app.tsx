@@ -31,7 +31,10 @@ async function recall({ composer, sdk }: ExperimentalComposerActionContext, slot
     if (!preset) {
       if (key === selectionKey(composer) && usable(composer) && composer.experimental_openPopup("switcher")) {
         toast("Preset " + slot + " is empty", {
-          description: "Choose a combination and press Shift + " + slot + " to save it.",
+          description:
+            "Choose a combination, open Presets with Shift + Space, then press Shift + " +
+            slot +
+            " to save it.",
         });
       }
       return;

@@ -645,7 +645,7 @@ export function Switcher() {
       <div className="flex min-h-11 items-center justify-between gap-2 border-t border-border px-3 py-2">
         <span role="status" className="text-xs text-muted-foreground">
           {notice ||
-            (query && !showPresets ? (
+            (!preview ? null : query && !showPresets ? (
               "Open Presets to save this match"
             ) : (
               <>
