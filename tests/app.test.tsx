@@ -49,6 +49,7 @@ async function mount(
   presets = empty(),
   loader?: PluginBrowserBbSdk["providers"]["models"],
   { serviceTier = "default", allowFastServiceTier = true } = {},
+  list: () => (Preset | null)[] | Promise<(Preset | null)[]> = () => presets,
 ) {
   const app = await loadPluginApp(() => import("../app"));
   const popup = app.composerCustomizations[0].experimental_popups![0];
@@ -73,7 +74,7 @@ async function mount(
         },
       },
       rpc: {
-        list: () => presets,
+        list,
         put: ({ slot, preset }) => {
           presets[slot - 1] = preset;
           return presets;
@@ -419,4 +420,23 @@ it("only offers to save a search match when a model is selected", async () => {
   fireEvent.change(input, { target: { value: "not-a-model" } });
   expect(view.getByText("No matching models")).toBeTruthy();
   expect(view.queryByText("Open Presets to save this match")).toBeNull();
+});
+
+it("preserves a failed preset read across panels and retries without writing a slot", async () => {
+  const presets = empty();
+  presets[0] = { ...selection, model: "m2" };
+  const list = vi.fn().mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce(presets);
+  const { view, press, log } = await mount(false, presets, undefined, {}, list);
+  await view.findByText("Open Presets to retry loading");
+  press(" ", { shiftKey: true });
+  expect(view.getByRole("alert").textContent).toContain("Offline");
+  expect(view.queryByText("Loading…")).toBeNull();
+  expect(view.queryByText("Save selection here")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  await view.findByRole("button", { name: /Clear preset 1/ });
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(presets[0]?.model).toBe("m2");
+  expect(log.selections).toEqual([]);
+  expect(log.submits).toEqual([]);
 });

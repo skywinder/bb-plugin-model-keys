@@ -64,6 +64,8 @@ export function Switcher() {
   const [allowFast, setAllowFast] = useState(false);
   const [tier, setTier] = useState<"fast" | "default">();
   const [presets, setPresets] = useState<(Preset | null)[]>();
+  const [presetError, setPresetError] = useState("");
+  const [presetAttempt, setPresetAttempt] = useState(0);
   const [showPresets, setShowPresets] = useState(false);
   const presetPanel = useRef<HTMLDivElement>(null);
   const activeProvider = useRef<HTMLButtonElement>(null);
@@ -83,16 +85,18 @@ export function Switcher() {
     let active = true;
     rpc.call("list").then(
       (values) => {
-        if (active) setPresets(values);
+        if (!active) return;
+        setPresetError("");
+        setPresets(values);
       },
       (cause) => {
-        if (active) setError(message(cause));
+        if (active) setPresetError(message(cause) || "Try again.");
       },
     );
     return () => {
       active = false;
     };
-  }, [rpc]);
+  }, [rpc, presetAttempt]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -430,7 +434,26 @@ export function Switcher() {
             tabIndex={-1}
             className="max-h-[min(42vh,17rem)] overflow-y-auto outline-none"
           >
-            {slots.map((slot) => {
+            {presetError && (
+              <div className="flex items-center justify-between gap-2 px-2 py-3">
+                <span role="alert" className="text-xs text-destructive">
+                  Could not load presets. {presetError}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    presetPanel.current?.focus();
+                    setPresetError("");
+                    setPresetAttempt((n) => n + 1);
+                  }}
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
+            {(!presetError ? slots : []).map((slot) => {
               const preset = presets?.[slot - 1];
               const otherProvider = isThread && preset && initial.providerId !== preset.providerId;
               const source = providers.find((p) => p.id === preset?.providerId);
@@ -645,16 +668,25 @@ export function Switcher() {
       <div className="flex min-h-11 items-center justify-between gap-2 border-t border-border px-3 py-2">
         <span role="status" className="text-xs text-muted-foreground">
           {notice ||
-            (!preview ? null : query && !showPresets ? (
+            (!presets ? (
+              presetError && !showPresets ? (
+                "Open Presets to retry loading"
+              ) : null
+            ) : !preview ? null : query && !showPresets ? (
               "Open Presets to save this match"
             ) : (
               <>
+                {!showPresets && (
+                  <>
+                    <kbd className={keyStyle}>⇧␣</kbd> then{" "}
+                  </>
+                )}
                 <kbd className={keyStyle}>⇧ 1–5</kbd> {showPresets ? "Save or replace" : "Save preset"}
               </>
             ))}
         </span>
         {showPresets ? (
-          <span className="text-xs text-muted-foreground">1–5 to choose</span>
+          presets && <span className="text-xs text-muted-foreground">1–5 to choose</span>
         ) : (
           <div className="flex items-center gap-2">
             <Button
