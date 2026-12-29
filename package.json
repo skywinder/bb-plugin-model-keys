@@ -1,0 +1,72 @@
+{
+  "name": "bb-plugin-model-keys",
+  "version": "0.3.0",
+  "type": "module",
+  "keywords": [
+    "bb-plugin",
+    "keyboard",
+    "shortcuts",
+    "presets",
+    "providers",
+    "models",
+    "effort",
+    "composer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/skywinder/bb-plugin-model-keys.git"
+  },
+  "bbMarketplace": {
+    "category": "agents-and-providers",
+    "screenshots": [
+      "./docs/before-after.jpg",
+      "./docs/presets.jpg"
+    ]
+  },
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.343"
+  },
+  "bb": {
+    "name": "Model Keys",
+    "description": "Switch providers, models, reasoning effort and speed from the keyboard in BB’s model picker. Save up to five presets.",
+    "branding": {
+      "icon": "Keyboard"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.5.1",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.343",
+    "@pierre/diffs": "~1.7.2",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/jsdom": "^27.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "better-sqlite3": "^13.0.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cron-parser": "^5.5.0",
+    "hono": "^4.11.9",
+    "jsdom": "^27.4.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.12"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "bb plugin build"
+  }
+}
