@@ -8,7 +8,7 @@ Press **F2** in the BB composer to open the built-in model picker. If your Mac u
 
 ## Install
 
-Find **Model Keys** in BB’s community catalog or install the tagged version with the BB CLI.
+Install the tagged version with the BB CLI. After the community catalog indexes the release, you can also find **Model Keys** there.
 
 ```sh
 bb plugin install git:https://github.com/skywinder/bb-plugin-model-keys.git@v0.3.0
@@ -25,9 +25,12 @@ Requires BB Desktop 0.52 or later with Plugin SDK 0.6.343 or later. Model Keys u
 | ← / → | Decrease or increase reasoning effort |
 | Space | Toggle Fast mode when available |
 | Shift+1–9 | Jump to a model by position in the main list |
-| 1–9 | Choose a reasoning level, starting at the left end of the slider and then counting separate icon modes |
+| F6 | Move between keyboard shortcuts and the menu controls for standard Tab navigation |
+| Option/Alt+1–9 | Choose a reasoning level, starting at the left end of the slider and then counting separate icon modes |
 | Enter | Close the picker or confirm the selected handoff model |
 | Esc | Dismiss the picker |
+
+Digits in the search field start a query, including on layouts that use Shift to enter numbers. The Shift+number shortcut works with an empty search when the keystroke produces a symbol. Use the arrows on other layouts. If the picker has no search box, plain numbers can also select effort. Press **F6** to focus More models when available or another control. Tab now moves through the controls. Press F6 again to return to shortcuts.
 
 Regular choices apply immediately, just like clicking BB’s controls. Escape leaves those choices in place. With an empty search, Space toggles the Fast switch or alternates between Default and Fast in the Speed group. It never selects Ultrafast. Once you type a search term, spaces and digits are text, ← and → move the caret, and BB handles ↑, ↓ and Enter. Use BB’s search or More models for additional entries. The shortcuts only act on available controls. A focused slider keeps its native arrow keys.
 
@@ -39,16 +42,16 @@ Press **⌘⌥K** on macOS or **Ctrl+Alt+K** on Windows and Linux for the option
 
 ![The separate preview and preset editor](docs/model-keys.jpg)
 
-Use Tab or Shift+Tab for providers and ↑ ↓ for models. Type to filter by model name, ID or route. Click × in the search field to clear the filter and keep the highlighted match. With the search empty, ← → or a displayed number picks effort and Space toggles Fast mode where available. Enter applies the preview and Esc dismisses it. Changing providers clears a staged speed change. Presets leave speed to BB. When switching providers on an existing thread, the editor requires a second confirmation before handing off.
+Use Tab or Shift+Tab for providers and ↑ ↓ for models. Type to filter by model name, ID or route. Click × in the search field to clear the filter and keep the highlighted match. With the search empty, ← → or Option/Alt+1–9 picks effort and Space toggles Fast mode where available. Enter applies the preview. Esc cancels pending checks until the selection reaches BB. F6 moves between the filter and buttons. Changing providers clears a staged speed change. Presets leave speed to BB. When switching providers on an existing thread, the editor requires a second confirmation before handing off.
 
-Press **Shift+1** in this editor to save the preview in slot 1. Recall it with **⌘⌥1** or **Ctrl+Alt+1** from the composer. Slots 2–5 work the same way. An empty shortcut opens the editor. **Shift+Space** toggles the preset list. Pick a number to apply a saved slot or save into an empty one. Click × to clear one. Saving and clearing take effect immediately. Preset shortcuts never start handoffs. Use cross-provider presets in New thread.
+Press **Shift+1** with an empty filter to save the preview in slot 1. If you have typed a query or use Shift to enter digits, open the preset list first with **Shift+Space** and save there. Recall it with **⌘⌥1** or **Ctrl+Alt+1** from the composer. Slots 2–5 work the same way. An empty shortcut opens the editor. **Shift+Space** toggles the preset list. Pick a number to apply a saved slot or save into an empty one. Click × to clear one. Saving and clearing take effect immediately. Preset shortcuts never start handoffs. Use cross-provider presets in New thread.
 
 Find **Model Keys** in **Settings → Keyboard** to change the bindings. BB’s default Option/Alt+P, M and T remain available for cycling provider, model and reasoning level.
 
 ## Scope and integration
 
 - BB owns the provider catalog and reconciles model settings, including restrictions in fork drafts. New thread selections are remembered by BB. Seeing a model in the catalog does not verify account access or quota.
-- The [Plugin Guide](https://getbb.app/plugin-guide) composer commands and content script APIs provide the keyboard integration. The script recognizes BB 0.52’s desktop picker via its link to a composer button and decorates the existing controls. It does not modify the BB installation. BB markup changes may require an update. If the button cannot be located, F2 falls back to the preset editor. Disable the plugin to remove the enhancements.
+- The [Plugin Guide](https://getbb.app/plugin-guide) composer commands and content script APIs provide the keyboard integration. The script recognizes BB 0.52’s desktop picker via its link to a composer button and decorates the existing controls. It does not modify the BB installation. BB markup changes may require an update. The integration expects English control labels. If the button cannot be located, F2 shows a notice and opens the preset editor. Disable the plugin to remove the enhancements.
 - A server-side key-value store holds five slots per BB user. Each slot contains a provider ID, model ID and optional effort. No keyboard action submits the draft. The plugin does not store message text, change permissions or access provider credentials.
 
 ## Build from source

@@ -1,5 +1,5 @@
 import type { PluginComposerApi, PluginContentScriptContext } from "@get-bb/plugin-sdk/app";
-import { isImeComposing } from "../lib/ime-keyboard";
+import { isImeComposing, shortcutDigit } from "../lib/ime-keyboard";
 
 // BB 0.52's built-in picker has no extension slot. Only enhance a popover
 // linked via aria-controls to a model trigger in an actual BB composer.
@@ -144,26 +144,34 @@ function chooseModel(panel: HTMLElement, direction: number, number?: number) {
 }
 
 function handleKey(e: KeyboardEvent, panel: HTMLElement, opener: HTMLButtonElement) {
-  if (
-    !(e.target instanceof HTMLElement) ||
-    e.defaultPrevented ||
-    e.ctrlKey ||
-    e.altKey ||
-    e.metaKey ||
-    isImeComposing(e)
-  )
-    return;
-  const key = e.key;
-  if (
-    e.target.matches("input,textarea,[contenteditable=true]") &&
-    !e.target.matches(search) &&
-    !(key === "Tab" && e.target.matches(reasoning))
-  )
+  if (!(e.target instanceof HTMLElement) || e.defaultPrevented || e.ctrlKey || e.metaKey || isImeComposing(e))
     return;
   if (!panel.querySelector(".model-picker-body:not([hidden])")) return;
-  const digit = Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1] ?? e.key);
+  const { key } = e;
   const input = panel.querySelector<HTMLInputElement>(search);
+  const navigating = e.target === input || e.target === panel;
+  // F6 moves into the native controls, where ordinary Tab traversal works.
+  if (key === "F6" && !e.altKey && !e.shiftKey) {
+    const controls = buttons(
+      panel,
+      modelList + " > button[aria-haspopup], .model-picker-settings button, " + providerGroup + " button",
+    ).filter(enabled);
+    const target = navigating
+      ? (controls.find((b) => b.hasAttribute("aria-haspopup")) ??
+        controls.find((b) => b.closest(".model-picker-settings")) ??
+        controls[0])
+      : (input ?? panel);
+    if (!target) return;
+    if (!e.repeat) target.focus();
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  if (!navigating) return;
+  const digit = shortcutDigit(e);
   const filtered = !!input?.value;
+  if (e.altKey && (!digit || e.shiftKey || filtered)) return;
+  if (e.target === input && !e.altKey && /^[0-9]$/.test(key)) return;
   // Leave horizontal arrows to BB. The picker already moves effort in
   // catalog order and preserves normal caret movement during a search.
   let handled = false;
@@ -176,7 +184,7 @@ function handleKey(e: KeyboardEvent, panel: HTMLElement, opener: HTMLButtonEleme
     handled = true;
   } else if (!filtered && !e.shiftKey && (key === "ArrowDown" || key === "ArrowUp")) {
     handled = chooseModel(panel, key === "ArrowDown" ? 1 : -1);
-  } else if (!filtered && digit >= 1 && digit <= 9) {
+  } else if (!filtered && digit && (e.altKey || e.shiftKey || !input)) {
     handled = e.shiftKey ? chooseModel(panel, 0, digit - 1) : selectEffort(panel, digit - 1);
   } else if (!filtered && !e.shiftKey && key === "Enter" && (e.target === input || e.target === panel)) {
     const selected = panel.querySelector<HTMLButtonElement>("button[" + preview + "]");
@@ -245,6 +253,39 @@ export function enhanceNative({ signal }: PluginContentScriptContext) {
   style.textContent = rules;
   document.head.append(style);
   let active: HTMLElement | undefined;
+  // Enter can close the picker and restore the editor before keyup. Consume
+  // repeats from that press so they cannot submit the newly focused draft.
+  let pickerEnter = false;
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if (event.key === "Enter") pickerEnter = false;
+    },
+    { signal, capture: true },
+  );
+  window.addEventListener(
+    "blur",
+    () => {
+      pickerEnter = false;
+    },
+    { signal },
+  );
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Enter" || !(event.target instanceof Element)) return;
+      if (!event.repeat) {
+        const native = event.target.closest(popup);
+        pickerEnter =
+          !isImeComposing(event) &&
+          (!!(native && owner(native)) || !!event.target.closest("[data-model-keys-editor]"));
+      } else if (pickerEnter && event.target.closest(composerRoot)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    { signal, capture: true },
+  );
   let frame = 0;
   const observer = new MutationObserver(() => {
     if (!active) return;

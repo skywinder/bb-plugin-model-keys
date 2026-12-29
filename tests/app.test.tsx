@@ -120,7 +120,7 @@ it("changes provider, model and effort together only on Enter and preserves the 
   press("Tab");
   await view.findByText("Model t1");
   press("ArrowDown");
-  press("1");
+  press("1", { altKey: true });
   expect(log.selections).toEqual([]);
   press("Enter");
   await waitFor(() =>
@@ -150,7 +150,7 @@ it("keeps a filtered model when clearing its query and accepts effort by number"
   fireEvent.change(input, { target: { value: "m2" } });
   expect(view.queryByText("Model m1")).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Clear filter" }));
-  press("1");
+  press("1", { altKey: true });
   press("Enter");
   await waitFor(() => expect(log.selections).toEqual([{ model: "m2", reasoningLevel: "low" }]));
 });
@@ -205,7 +205,7 @@ it("does not offer Fast when disabled in BB", async () => {
   const { view, press, log } = await mount(false, empty(), undefined, { allowFastServiceTier: false });
   expect(view.queryByRole("button", { name: "Fast mode" })).toBeNull();
   expect(press(" ")).toBe(false);
-  press("1");
+  press("1", { altKey: true });
   press("Enter");
   await waitFor(() => expect(log.selections).toEqual([{ reasoningLevel: "low" }]));
 });
@@ -214,7 +214,7 @@ it("keeps Fast out of saved and applied presets and switches the panel with Shif
   const presets = empty();
   const { view, press, log } = await mount(false, presets);
   press(" ");
-  press("1");
+  press("1", { altKey: true });
   press("!", { code: "Digit1", shiftKey: true });
   await view.findByText("Saved to preset 1");
   expect(presets[0]).toEqual({ ...selection, reasoningLevel: "low" });
@@ -354,5 +354,60 @@ it("allows a thread provider preview even with a query and asks before handoff",
   await waitFor(() =>
     expect(log.selections).toEqual([{ providerId: "two", model: "t2", reasoningLevel: "high" }]),
   );
+  expect(log.submits).toEqual([]);
+});
+
+it("keeps even the first digit for model names and never overwrites a preset while filtering", async () => {
+  const presets = empty();
+  presets[2] = { ...selection, model: "saved" };
+  const { press, input, log, view } = await mount(false, presets);
+  expect(press("1", { code: "Digit1" })).toBe(true);
+  expect(press("3", { shiftKey: true, code: "Digit3" })).toBe(true);
+  fireEvent.change(input, { target: { value: "model" } });
+  expect(press("#", { shiftKey: true, code: "Digit3" })).toBe(true);
+  expect(press("3", { shiftKey: true, code: "Digit3" })).toBe(true);
+  expect(presets[2]?.model).toBe("saved");
+  expect(log.selections).toEqual([]);
+  expect(view.queryByText(/Saved to preset/)).toBeNull();
+});
+
+it("lets F6 and Tab reach editor controls and ignores NumLock-off navigation in presets", async () => {
+  const presets = empty();
+  presets[3] = { ...selection, model: "m2" };
+  const { view, input, press, log } = await mount(false, presets);
+  press("F6");
+  const button = document.activeElement!;
+  expect(button.tagName).toBe("BUTTON");
+  expect(fireEvent.keyDown(button, { key: "Tab" })).toBe(true);
+  fireEvent.keyDown(button, { key: "F6" });
+  expect(document.activeElement).toBe(input);
+  press(" ", { shiftKey: true });
+  const panel = view.getByRole("group", { name: "Presets 1 to 5" });
+  expect(fireEvent.keyDown(panel, { key: "ArrowLeft", code: "Numpad4" })).toBe(true);
+  expect(log.selections).toEqual([]);
+});
+
+it("cancels an in-flight preset lookup on Escape before the BB selection changes", async () => {
+  let finish!: (result: Catalog) => void;
+  const delayed = new Promise<Catalog>((resolve) => {
+    finish = resolve;
+  });
+  const loader = vi
+    .fn<PluginBrowserBbSdk["providers"]["models"]>()
+    .mockResolvedValueOnce(catalog())
+    .mockReturnValueOnce(delayed);
+  const presets = empty();
+  presets[0] = { ...selection, model: "m2" };
+  const { view, press, log } = await mount(false, presets, loader);
+  press(" ", { shiftKey: true });
+  const panel = view.getByRole("group", { name: "Presets 1 to 5" });
+  fireEvent.keyDown(panel, { key: "1" });
+  const signal = loader.mock.calls[1][0]?.signal;
+  fireEvent.keyDown(panel, { key: "Escape" });
+  expect(signal?.aborted).toBe(true);
+  finish(catalog());
+  await delayed;
+  await Promise.resolve();
+  expect(log.selections).toEqual([]);
   expect(log.submits).toEqual([]);
 });

@@ -244,6 +244,27 @@ describe("applying a selection", () => {
     expect(setSelection).not.toHaveBeenCalled();
   });
 
+  it("does not commit an already dismissed preview, even with its catalog loaded", async () => {
+    const { composer, sdk, origin, catalog, setSelection } = fixture();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(apply(composer, sdk, target, origin, catalog, { signal: controller.signal })).rejects
+      .toMatchObject({ name: "AbortError" });
+    expect(setSelection).not.toHaveBeenCalled();
+  });
+
+  it("discards a preset lookup that ignored cancellation and releases the draft", async () => {
+    const { composer, sdk, origin, models, setSelection } = fixture();
+    const controller = new AbortController();
+    const request = apply(composer, sdk, target, origin, undefined, { signal: controller.signal });
+    expect(models.mock.calls[0][0]?.signal).toBe(controller.signal);
+    controller.abort();
+    await expect(request).rejects.toMatchObject({ name: "AbortError" });
+    expect(setSelection).not.toHaveBeenCalled();
+    await apply(composer, sdk, target, origin);
+    expect(setSelection).toHaveBeenCalledTimes(1);
+  });
+
   it("blocks overlapping changes to one draft and unlocks it after a failure", async () => {
     const { composer, sdk, origin, models, setSelection } = fixture();
     models.mockRejectedValueOnce(new Error("offline"));
@@ -269,6 +290,20 @@ describe("Fast service tier", () => {
     capabilities: { supportsServiceTier: true },
     serviceTiers: [{ id: "fast", label: "Priority" }],
   } as Provider;
+
+  it("does not apply after dismissal when the Fast settings request ignores cancellation", async () => {
+    const { composer, sdk, origin, catalog, config, setSelection } = fixture();
+    catalog.providers[0] = provider;
+    const controller = new AbortController();
+    const request = apply(composer, sdk, current, origin, catalog, {
+      serviceTier: "default",
+      signal: controller.signal,
+    });
+    expect(config).toHaveBeenCalledWith({ signal: controller.signal });
+    controller.abort();
+    await expect(request).rejects.toMatchObject({ name: "AbortError" });
+    expect(setSelection).not.toHaveBeenCalled();
+  });
 
   it("requires the provider capability, exact tier id, and any model-specific restrictions", () => {
     const small = model("small");

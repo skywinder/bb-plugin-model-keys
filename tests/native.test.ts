@@ -194,12 +194,12 @@ it("uses the native range and special icon, leaving direct slider editing untouc
     special = vi.fn();
   slider.addEventListener("input", change);
   find("#extra").addEventListener("click", special);
-  press("1");
+  press("1", { altKey: true });
   expect(slider.value).toBe("0");
-  press("2");
+  press("2", { altKey: true });
   expect(slider.value).toBe("1");
-  press("4");
-  press("9");
+  press("4", { altKey: true });
+  press("9", { altKey: true });
   expect(special).toHaveBeenCalledTimes(1);
   expect(change).toHaveBeenCalledTimes(2);
   slider.focus();
@@ -243,4 +243,42 @@ it("does not override commands in submenus or when unloaded", async () => {
   expect(find("[data-model-keys-hint]")).toBeNull();
   expect(press("Tab")).toBe(true);
   expect(press(" ")).toBe(true);
+});
+
+it("protects numeric search and keypad navigation, including layouts with shifted digits", () => {
+  const slider = find<HTMLInputElement>("input[type=range]");
+  expect(press("1", { code: "Digit1" })).toBe(true);
+  expect(press("2", { shiftKey: true, code: "Digit2" })).toBe(true);
+  expect(press("ArrowLeft", { code: "Numpad4" })).toBe(true);
+  expect(press("ArrowRight", { code: "Numpad6" })).toBe(true);
+  expect(slider.value).toBe("2");
+  press("¡", { altKey: true, code: "Digit1" });
+  expect(slider.value).toBe("0");
+});
+it("uses F6 to reach More models and leaves Tab on buttons to BB", () => {
+  press("F6");
+  expect(document.activeElement).toBe(find("#more"));
+  expect(press("Tab")).toBe(true);
+  expect(press("Tab", { shiftKey: true })).toBe(true);
+  press("F6");
+  expect(document.activeElement).toBe(find("#filter"));
+});
+it("absorbs held Enter after confirming handoff until the key is released", () => {
+  find("#picker").insertAdjacentHTML("afterbegin", '<button aria-label="Exit handoff"></button>');
+  const draft = find<HTMLInputElement>("#draft");
+  find("#m2").addEventListener("click", () => {
+    draft.value += " + context";
+    find("#picker").remove();
+    draft.focus();
+  });
+  const send = vi.fn();
+  draft.addEventListener("keydown", send);
+  press("ArrowDown");
+  press("Enter");
+  expect(draft.value).toBe("Draft + context");
+  expect(press("Enter", { repeat: true })).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.keyUp(draft, { key: "Enter" });
+  expect(press("Enter")).toBe(true);
+  expect(send).toHaveBeenCalledOnce();
 });

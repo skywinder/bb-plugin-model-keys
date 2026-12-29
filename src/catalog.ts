@@ -155,17 +155,25 @@ export async function apply(
   target: Preset,
   expected: string,
   loaded?: Catalog,
-  { handoff, serviceTier }: { handoff?: "confirmed"; serviceTier?: "fast" | "default" } = {},
+  {
+    handoff,
+    serviceTier,
+    signal,
+  }: { handoff?: "confirmed"; serviceTier?: "fast" | "default"; signal?: AbortSignal } = {},
 ) {
+  signal?.throwIfAborted();
   const confirmedHandoff = !!loaded && handoff === "confirmed";
   checkScope(composer, target, confirmedHandoff);
   const key = composer.key;
   if (pending.has(key)) throw new Error("A change is already in progress.");
   pending.add(key);
   try {
-    const catalog = loaded ?? (await loadCatalog(sdk, composer, target.providerId));
-    if (serviceTier && (!loaded || !(await fastAllowed(sdk)))) {
-      throw new Error("Fast mode is unavailable in BB settings.");
+    const catalog = loaded ?? (await loadCatalog(sdk, composer, target.providerId, signal));
+    signal?.throwIfAborted();
+    if (serviceTier) {
+      const allowed = loaded && (await fastAllowed(sdk, signal));
+      signal?.throwIfAborted();
+      if (!allowed) throw new Error("Fast mode is unavailable in BB settings.");
     }
     if (selectionKey(composer) !== expected) throw new Error("Selection changed. Reopen Model Keys.");
     checkScope(composer, target, confirmedHandoff);
@@ -190,6 +198,9 @@ export async function apply(
     if (target.reasoningLevel && (change.model || current.reasoningLevel !== target.reasoningLevel)) {
       change.reasoningLevel = target.reasoningLevel;
     }
+    // A dismissed preview must not write, even if an SDK read ignored its signal.
+    // BB does not support cancelling a selection once it has been dispatched.
+    signal?.throwIfAborted();
     const result = Object.keys(change).length ? await composer.setSelection(change) : current;
     const exact =
       result.providerId === target.providerId &&

@@ -11,7 +11,7 @@ import { Button } from "../components/ui/button";
 import { Icon } from "../components/ui/icon";
 import { Input } from "../components/ui/input";
 import { cn } from "../lib/utils";
-import { isImeComposing } from "../lib/ime-keyboard";
+import { isImeComposing, shortcutDigit } from "../lib/ime-keyboard";
 import { slots, type Preset } from "../pins";
 import type { rpcContract } from "../server";
 import {
@@ -71,6 +71,9 @@ export function Switcher() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const pendingCommit = useRef<AbortController | null>(null);
+
+  useLayoutEffect(() => () => pendingCommit.current?.abort(), []);
 
   useLayoutEffect(() => {
     (showPresets ? presetPanel : filter).current?.focus({ preventScroll: true });
@@ -184,7 +187,7 @@ export function Switcher() {
   }
 
   async function commit(target: Preset, fromPreset = false) {
-    if (busy) return;
+    if (busy || pendingCommit.current) return;
     setError("");
     const handoff = !fromPreset && isThread && target.providerId !== initial.providerId;
     if (handoff && !confirmHandoff) {
@@ -193,17 +196,23 @@ export function Switcher() {
     }
     setConfirmHandoff(false);
     setBusy(true);
+    const controller = new AbortController();
+    pendingCommit.current = controller;
+    const { signal } = controller;
     try {
       const result = await apply(composer, sdk, target, origin, fromPreset ? undefined : catalog, {
         handoff: handoff ? "confirmed" : undefined,
         serviceTier: !fromPreset && canFast ? tier : undefined,
+        signal,
       });
+      if (signal.aborted) return;
       if (!result.exact) toast.warning("BB adjusted the selection", { description: result.summary });
       composer.experimental_closePopup();
     } catch (cause) {
-      setError(message(cause));
+      if (!signal.aborted) setError(message(cause));
     } finally {
-      setBusy(false);
+      pendingCommit.current = null;
+      if (!signal.aborted) setBusy(false);
     }
   }
 
@@ -237,15 +246,28 @@ export function Switcher() {
   }
 
   function cancel() {
+    pendingCommit.current?.abort();
     setConfirmHandoff(false);
     composer.experimental_closePopup();
   }
 
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (isImeComposing(event) || event.altKey || event.ctrlKey || event.metaKey) return;
-    const { key, code } = event;
+    if (isImeComposing(event) || event.ctrlKey || event.metaKey) return;
+    const { key } = event;
     const onButton = event.target instanceof HTMLButtonElement;
-    const digit = Number(/^(?:Digit|Numpad)([1-9])$/.exec(code)?.[1] ?? key);
+    const digit = shortcutDigit(event);
+    if (event.altKey && (!digit || query || showPresets || event.shiftKey)) return;
+    if (key === "F6" && !event.shiftKey && !showPresets) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) {
+        const first = event.currentTarget.querySelector<HTMLButtonElement>("button:not(:disabled)");
+        (onButton ? filter.current : first)?.focus();
+      }
+      return;
+    }
+    // Typing a number can require Shift on some keyboards.
+    if (!showPresets && !event.altKey && /^[0-9]$/.test(key)) return;
     if (key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -257,11 +279,11 @@ export function Switcher() {
       return;
     }
     let action: (() => void) | undefined;
-    if (!showPresets && key === "Tab" && providers.length > 1) {
+    if (!showPresets && !onButton && key === "Tab" && providers.length > 1) {
       action = () => cycleProvider(event.shiftKey ? -1 : 1);
     } else if (event.shiftKey && key === " ") {
       action = togglePresets;
-    } else if (event.shiftKey && digit >= 1 && digit <= slots.length) {
+    } else if ((showPresets || !query) && event.shiftKey && digit >= 1 && digit <= slots.length) {
       action = () => {
         if (preview) void save(digit, preview);
       };
@@ -282,7 +304,7 @@ export function Switcher() {
         const index = levels.findIndex((level) => level.id === effort);
         setEffort(step(levels, index < 0 && direction < 0 ? 0 : index, direction).id);
       };
-    } else if (!query && digit >= 1 && digit <= 9) {
+    } else if (event.altKey && digit) {
       action = () => {
         if (levels[digit - 1]) setEffort(levels[digit - 1].id);
       };
@@ -305,6 +327,7 @@ export function Switcher() {
   return (
     <div
       className="@container w-full bg-popover text-sm text-popover-foreground"
+      data-model-keys-editor=""
       onKeyDown={onKey}
       aria-busy={busy}
     >
@@ -594,6 +617,7 @@ export function Switcher() {
                         level.id === effort && "border-foreground bg-foreground text-background",
                       )}
                     >
+                      {/Mac/.test(navigator.platform) ? "⌥" : "Alt+"}
                       {i + 1}
                     </kbd>
                   )}
@@ -620,11 +644,14 @@ export function Switcher() {
       )}
       <div className="flex min-h-11 items-center justify-between gap-2 border-t border-border px-3 py-2">
         <span role="status" className="text-xs text-muted-foreground">
-          {notice || (
-            <>
-              <kbd className={keyStyle}>⇧ 1–5</kbd> {showPresets ? "Save or replace" : "Save preset"}
-            </>
-          )}
+          {notice ||
+            (query && !showPresets ? (
+              "Open Presets to save this match"
+            ) : (
+              <>
+                <kbd className={keyStyle}>⇧ 1–5</kbd> {showPresets ? "Save or replace" : "Save preset"}
+              </>
+            ))}
         </span>
         {showPresets ? (
           <span className="text-xs text-muted-foreground">1–5 to choose</span>

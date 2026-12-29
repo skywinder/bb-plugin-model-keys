@@ -53,7 +53,10 @@ export default definePluginApp((app) => {
     scopes,
     isAvailable,
     run(context) {
-      if (!toggleNative(context.composer)) open(context);
+      if (!toggleNative(context.composer)) {
+        toast("BB’s model picker is unavailable. Opening Model Keys instead.");
+        open(context);
+      }
     },
   });
   app.composer.customize({
